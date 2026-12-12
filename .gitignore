@@ -1,0 +1,25 @@
+# Deny by default. Review new public files before adding an exception.
+*
+!/.gitignore
+!/README.md
+!/dev.txt
+!/diagnostics.py
+!/install_model.py
+!/MotoCut.pyw
+!/engine.py
+!/interface.py
+!/dashboard.py
+!/framing.py
+!/guide.py
+!/peaks.py
+!/selection.py
+!/traffic.py
+!/platform_ui.py
+!/Abrir MotoCut.ps1
+!/Instalar transito.cmd
+!/Inter-Bold.ttf
+!/Inter-Regular.ttf
+!/Inter-OFL.txt
+!/NanoDet-LICENSE.txt
+!/mark.png
+!/MotoCut.ico
