@@ -4,6 +4,14 @@ MotoCut is a Windows desktop app that finds highlights in motorcycle rides and r
 
 **Development preview · 0.15** — Tested with a specific Insta360 X4 Air recording layout and a Suzuki GSR600 dashboard. Support for other cameras, mounts and dashboards is experimental.
 
+## Screenshots
+
+| Set up a ride | Choose highlight priorities |
+| --- | --- |
+| [![MotoCut 0.15 configured to export four clips of 12 to 30 seconds from a sample ride](screenshots/setup.png)](screenshots/setup.png) | [![MotoCut 0.15 showing the four priority levels for all 15 event types](screenshots/priorities.png)](screenshots/priorities.png) |
+
+Select either screenshot to view it at full size. The recording name and paths are examples.
+
 ## Requirements
 
 - Windows 11 x64 and Python 3.12 x64 with Tkinter and the Python launcher.
