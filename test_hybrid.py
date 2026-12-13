@@ -157,7 +157,7 @@ class HybridTests(unittest.TestCase):
         w.info=dict(src='a.insv')
         w.marks={40:['Acidente']}
         w.opts.update(center_mode='Manual',manual=(4,1),zoom=20)
-        with patch.object(ui,'submit') as submit,patch.object(w,'preview'):
+        with patch.object(ui.shutil,'which',return_value='mock-tool'), patch.object(ui,'submit') as submit,patch.object(w,'preview'):
             w.open_source('b.insv')
             submit.call_args.args[1](dict(src='b.insv',duration=45,insv=True))
         self.assertEqual(w.marks,{})
