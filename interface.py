@@ -1,23 +1,28 @@
-from guide import topics
+from guide import topics,processing
 import tkinter as tk
 from tkinter import filedialog as fd, messagebox as mb, ttk
 import threading,queue,os,json,base64,shutil,math
 from pathlib import Path
-import engine
+import engine,library
 from peaks import GROUPS,DEFAULTS,LEVELS,priorities
 import logging
 from diagnostics import DEV
 from tkinter import font
-from platform_ui import work_area
+from platform_ui import work_area, taskbar_identity
 bg='#0c1016'; panel='#161d27'; field='#222d3a'; edge='#303e50'
 white='#f3f6fa'; muted='#a5b4c8'; mint='#65ebc1'; ink='#092521'
+VERSION='0.18'
+
 def main():
     w=tk.Tk()
-    w.title('MotoCut   •   0.15' + ('   [DEV]' if DEV else ''))
+    w.title(f'MotoCUT - v{VERSION}' + ('   [DEV]' if DEV else ''))
+    taskbar_identity(w, f'MotoCUT - v{VERSION}')
     w.configure(bg=bg)
     x,y,width,height=work_area(w)
     ww,hh=min(1030,width-24),min(974,height-48)
-    w.geometry(f'{ww}x{hh}+{x+(width-ww)//2}+{y+(height-hh)//2}')
+    w.geometry(f'{min(1400,width-24)}x{hh}+12+12')
+    w.state('zoomed')
+    w.minsize(min(1060,width-24),min(620,height-48))
     family='Inter' if 'Inter' in font.families(w) else ('Segoe UI' if os.name=='nt' else 'Open Sans')
     def callback_error(exc, value, tb):
         logging.error('Erro na interface', exc_info=(exc,value,tb))
@@ -32,6 +37,8 @@ def main():
     style.map('Vertical.TScrollbar',background=[('active',mint)])
     try:w.iconphoto(True,tk.PhotoImage(file=str(Path(__file__).with_name('mark.png'))))
     except tk.TclError:pass
+    initial=str(Path.home()/'Videos'/'MotoCut')
+    shelf=library.Library(w,lambda:[initial])
     c=tk.Canvas(w,bg=bg,highlightthickness=0)
     for axis in ['x','y']:
         bar=ttk.Scrollbar(w,orient='horizontal' if axis=='x' else 'vertical',command=getattr(c,axis+'view'))
@@ -74,7 +81,7 @@ def main():
         x=max(6,min(item[0]-135-c.canvasx(0),c.winfo_width()-327))
         y=item[3]+7-c.canvasy(0)
         if y+66>c.winfo_height():y=item[1]-69-c.canvasy(0)
-        tip.place(x=x,y=max(0,y))
+        tip.place(x=x+c.winfo_x(),y=max(0,y))
         tip.tk.call('raise',tip._w)
         tip.delete('all')
         rect=tip.create_polygon(12,0,12,0,308,0,320,0,320,12,320,50,320,62,308,62,12,62,0,62,0,50,0,12,0,0,smooth=True,fill=field)
@@ -119,7 +126,7 @@ def main():
     except Exception:angles={}
     if not isinstance(angles,dict):angles={}
     levels=priorities(angles.get('priorities'))
-    state=dict(busy=False,src='',profile='Guiador',down=20,dyn=True,flip=False,mix=True,fresh='Variados',traffic=False,rotation='Corte',road='Auto',pref='Equilibrado')
+    state=dict(zoom=angles.get('zoom','10%'),ollama=True,center_mode='Automática',manual=(0,0),busy=False,src='',profile='Guiador',down=20,dyn=True,flip=False,mix=True,fresh='Variados',traffic=True,rotation='Corte',road='Auto',pref='Equilibrado')
     def segments(x,y,width,k,values):
         parts=[]
         def pick(v):
@@ -150,10 +157,10 @@ def main():
         hit(x,y-13,x+406,y+13,change)
         return caption
     for x in [30,44,58]:c.create_polygon(x,50,x+11,25,x+21,25,x+10,50,fill=mint)
-    txt(92,37,'MotoCut',25,white,True);txt(216,39,'v0.15',13,muted)
+    txt(92,37,'MotoCut',25,white,True);txt(216,39,f'v{VERSION}',13,muted)
     def reset():
         if not state['src']:browse()
-        if state['src'] and mb.askyesno('Limpar histórico','Esquecer os momentos usados nesta gravação? Os vídeos ficam guardados.'):
+        if state['src'] and mb.askyesno('Limpar seleção','Esquecer os momentos usados nesta gravação? Os vídeos ficam guardados.'):
             try:
                 engine.save(engine.history_file(state['src']),[])
                 settext(msg,'Histórico desta gravação limpo')
@@ -169,7 +176,7 @@ def main():
     def priority_title():
         return 'Prioridades' if levels==DEFAULTS else 'Prioridades · editadas'
     priority_btn=btn(554,18,196,39,priority_title(),lambda:edit_priorities())
-    btn(773,18,197,39,'Limpar histórico',reset)
+    btn(773,18,197,39,'Limpar seleção',reset)
     box(30,75,970,202,'#152633')
     for col,points in [('#233e4e',[572,202,713,105,782,149,849,94,953,202]),('#315766',[604,202,678,154,718,172,817,114,881,164,920,151,953,202]),('#1b3441',[520,202,688,174,773,185,899,154,955,202])]:
         c.create_polygon(*points,fill=col)
@@ -181,16 +188,17 @@ def main():
         p=fd.askopenfilename(filetypes=[('Vídeo','*.insv *.mp4'),('Todos','*')])
         if p:
             if p!=state['src']:
-                state['marks']={}
+                state['marks']={};state['checks']={}
                 settext(mark_button,'Marcar momentos · opcional')
+            if state['src'] and state['src']!=p:
+                state.update(center_mode='Automática',manual=(0,0))
+                settext(centerbtn,'Centragem · Auto')
             state['src']=p
             name=Path(p).name
             settext(title,name if len(name)<34 else name[:17]+'…'+name[-14:])
             settext(sub,'…'+p[-55:] if len(p)>56 else p)
             settext(msg,'Gravação selecionada')
     btn(763,96,182,43,'+   Escolher ficheiro',browse,True)
-    box(532,154,960,193,"#152633")
-    txt(552,174,'Painel GSR600 · leitura automática',14,mint,True)
     box(30,219,490,850);box(506,219,970,850)
     txt(55,249,'EXPORTAÇÃO',12,mint,True)
     txt(463,249,'9:16  ·  1080 × 1920  ·  30 fps',13,muted,False,'e')
@@ -205,14 +213,22 @@ def main():
     count=step(55,4,1,30);length=entry(274,327,83,'12');upper=entry(379,327,84,'30')
     for e in (length,upper):e.configure(justify='center')
     txt(55,405,'Pasta de saída',14,muted)
-    folder=entry(55,425,303,str(Path.home()/'Videos'/'MotoCut'))
+    folder=entry(55,425,303,angles.get('output',initial))
+    shelf.roots=lambda:[folder.get().strip(),initial]
+    def remember():
+        if folder.get().strip():
+            angles['output']=folder.get().strip()
+            engine.save(settings,angles)
+        shelf.refresh()
+    if folder.get()!=initial:shelf.refresh()
+    folder.bind('<Return>',lambda e:remember())
     def dest():
         d=fd.askdirectory()
-        if d:folder.delete(0,'end');folder.insert(0,d);folder.xview_moveto(1)
+        if d:folder.delete(0,'end');folder.insert(0,d);folder.xview_moveto(1);remember()
     btn(366,425,97,38,'Alterar',dest)
-    txt(55,558,'Chave OpenAI  ·  opcional',14,muted)
-    key=entry(55,578,407,'',True)
-    txt(55,634,'Com chave, envia imagens à API paga da OpenAI.',12,muted)
+    toggle(55,563,'Ollama · visão local','ollama')
+    txt(55,598,'Qwen3-VL 4B   ·   Amostras da volta e interações',13,muted)
+    txt(55,620,'Procura indícios de acidentes, polícia e imprevistos.',13,muted)
     c.create_line(55,493,463,493,fill=edge)
     txt(55,520,'ANÁLISE',12,mint,True)
     txt(55,660,'Seleção',14,muted)
@@ -231,13 +247,16 @@ def main():
     segments(531,578,419,'rotation',['Corte','0,25 s','0,5 s','1 s'])
     txt(531,660,'Preferência de enquadramento',14,muted)
     segments(531,680,419,'pref',['Só estrada','Estrada','Equilibrado','Condutor'])
-    btn(531,771,413,40,'Comparar enquadramentos',lambda:start('preview'))
+    txt(531,750,'Zoom frontal',14,muted)
+    segments(653,732,297,'zoom',[f'{z}%' for z in engine.framing.ZOOM_LEVELS])
+    centerbtn=btn(531,788,157,40,'Centragem · Auto',lambda:edit_alignment())
+    btn(698,788,246,40,'Comparar enquadramentos',lambda:start('preview'))
     # Measure after font choice. The outer stroke starts 6 px after the label.
-    labels=['GRAVAÇÃO','Edição · Montagem','Limpar histórico','Painel GSR600 · leitura automática','Vídeos','Máx. (s)','Pasta de saída','Chave OpenAI  ·  opcional','Seleção','Trânsito · IA local opcional','Montagem','Lente da estrada','Inclinação','Transição entre lentes','Preferência de enquadramento','Comparar enquadramentos','EXPORTAÇÃO']
+    labels=['GRAVAÇÃO','Edição · Montagem','Limpar seleção','Zoom frontal','Vídeos','Máx. (s)','Pasta de saída','Ollama · visão local','Seleção','Trânsito · IA local opcional','Montagem','Lente da estrada','Inclinação','Transição entre lentes','Preferência de enquadramento','Comparar enquadramentos','EXPORTAÇÃO']
     def info(label,topic):
         heading,short,body,*_=topic
         ident=titles[label]
-        if label in ('Edição · Montagem','Limpar histórico','Comparar enquadramentos'):
+        if label in ('Edição · Montagem','Limpar seleção','Comparar enquadramentos'):
             c.move(ident,-13,0)
         x=c.bbox(ident)[2]+15
         y=c.coords(ident)[1]
@@ -258,19 +277,49 @@ def main():
     foot.configure(bg=panel)
     def label(x,y,s,color,size=13):
         return (foot.create_text(x,y,text=s,fill=color,font=(family,-size),anchor='w'),)
-    msg=label(40,28,'À espera de uma gravação',white,15)
-    note=label(40,64,'Ctrl + O   ·   Escolher ficheiro',muted)
+    # Measure against the full window, so hiding the shelf cannot trigger a resize loop.
+    compact=None
+    prefer_shelf=True
+    def show_shelf(visible):
+        shelf.panel.pack_forget()
+        shelf.panel.place_forget()
+        if visible:
+            if compact:
+                shelf.panel.place(x=0,y=0,width=326,relheight=1,height=-98)
+                shelf.panel.lift()
+                if overlay:overlay.lift()
+            else:shelf.panel.pack(side='left',fill='y',before=foot)
+        drawer.configure(text='‹  Exportações' if visible else '›  Exportações',
+                         fg=mint if visible else white)
+    def toggle_shelf():
+        nonlocal prefer_shelf
+        visible=not shelf.panel.winfo_manager()
+        if not compact:prefer_shelf=visible
+        show_shelf(visible)
+    def layout(event):
+        nonlocal compact
+        if event.widget!=w or event.width<2:return
+        small=event.width<1000+326 or event.height<873+98
+        if compact!=small:
+            compact=small
+            show_shelf(not small and prefer_shelf)
+    drawer=library.button(foot,'‹  Exportações',toggle_shelf)
+    drawer.place(x=18,y=29,width=137,height=40)
+    w.bind('<Configure>',layout,add='+')
+    w.bind('<Control-b>',lambda e:toggle_shelf() if not overlay else None)
+    msg=label(178,28,'À espera de uma gravação',white,15)
+    note=label(178,64,'Ctrl + O   ·   Escolher ficheiro',muted)
     progress=ttk.Progressbar(foot,mode='indeterminate',length=320,style='Moto.Horizontal.TProgressbar')
-    prog=foot.create_window(40,65,window=progress,anchor='w',height=5,state='hidden')
+    prog=foot.create_window(178,65,window=progress,anchor='w',height=5,state='hidden')
     action=foot.create_polygon(0,0,1,1,2,2,smooth=True,fill=mint,tags='launch')
     go=(foot.create_text(0,0,text='Gerar vídeos    →',fill=ink,font=(family,-15,'bold'),tags='launch'),)
     def resize_footer(e):
         x=e.width-265
         foot.coords(action,x+12,24,x+12,24,x+218,24,x+230,24,x+230,36,x+230,60,x+230,72,x+218,72,x+12,72,x,72,x,60,x,36,x,24)
         foot.coords(go[0],x+115,48)
-        foot.itemconfig(prog,width=max(70,min(320,x-290)))
-        foot.coords(timer[0],max(122,min(388,x-226)),65)
-        foot.itemconfig(msg[0],width=max(100,x-55))
+        foot.itemconfig(prog,width=max(70,min(320,x-410)))
+        foot.coords(timer[0],max(257,min(516,x-220)),65)
+        foot.itemconfig(msg[0],width=max(100,x-195))
     foot.bind('<Configure>',resize_footer)
     foot.tag_bind('launch','<Button-1>',lambda e:start('export'))
     foot.tag_bind('launch','<Enter>',lambda e:foot.config(cursor='hand2'))
@@ -314,11 +363,12 @@ def main():
                 rotation={'Corte':0,'0,25 s':.25,'0,5 s':.5,'1 s':1}[opts['rotation']]
                 path=folder.get().strip()
                 if not path:raise ValueError('Escolhe a pasta de saída.')
-                secret=key.get().strip()
+                angles.update(output=path,zoom=state['zoom'])
                 if choice!='Auto':angles[state['profile']]=yaw
                 settings.write_text(json.dumps(angles))
         except Exception as e:
             mb.showerror('Verifica os campos',str(e));return
+        zoom=int(opts['zoom'][:-1])
         def worker(yaw=yaw):
             try:
                 logging.debug('Worker started: %s',mode)
@@ -327,8 +377,8 @@ def main():
                 front=int(90<abs(yaw)%360<270)
                 if opts['flip'] is None:
                     opts['flip']=src.lower().endswith('.insv') and engine.orientation(src,front)
-                if mode=='preview':value=(engine.preview(src,front,opts['flip']),opts['flip'],front)
-                else:value=engine.make(src,path,n,l,yaw,secret,lambda s:events.put(('status',s)),opts['down'],opts['flip'],opts['pref']!='Só estrada',None,opts['mix'],opts['fresh'],revision,high,rotation,opts['pref'],opts['traffic'],opts.get('marks'),levels.copy())
+                if mode=='preview':value=(engine.preview(src,front,opts['flip'],zoom,opts['down'],opts['center_mode'],opts['manual']),opts['flip'],front)
+                else:value=engine.make(src,path,n,l,yaw,'',lambda s:events.put(('status',s)),opts['down'],opts['flip'],opts['pref']!='Só estrada',None,opts['mix'],opts['fresh'],revision,high,rotation,opts['pref'],opts['traffic'],opts.get('marks'),levels.copy(),zoom,opts['ollama'],opts['center_mode'],opts['manual'])
                 if mode!='preview':
                     thumbs={}
                     for file in sorted(value.glob('Moto-*.mp4')):
@@ -340,7 +390,7 @@ def main():
                 events.put((mode,value))
             except Exception as e:
                 logging.exception('Falha no processamento')
-                events.put(('error',str(e).replace(secret,'[redacted]') if mode!='preview' and secret else str(e)))
+                events.put(('error',str(e)))
         busy(True);settext(msg,'A preparar…')
         threading.Thread(target=worker,daemon=True).start()
     overlay=None
@@ -354,7 +404,7 @@ def main():
         overlay.place(relwidth=1,relheight=1)
         overlay.lift()
         frame=tk.Frame(overlay,bg=panel,padx=22,pady=16,highlightbackground=edge,highlightthickness=1)
-        frame.place(relx=.5,rely=.5,anchor='center',relwidth=.9,relheight=.88)
+        frame.place(relx=.5,rely=.5,anchor='center',width=min(1000,int(w.winfo_width()*.93)),relheight=.9)
         header=tk.Frame(frame,bg=panel)
         header.pack(fill='x',pady=(0,12))
         tk.Label(header,text=title,bg=panel,fg=white,font=(family,-22,'bold')).pack(side='left')
@@ -372,6 +422,47 @@ def main():
         close_button.focus_set()
         w.bind('<Escape>',close)
         return frame,close
+
+    def alignment_text(a):
+        if a.get('fallback'):return 'Sem referência segura para centrar · mantido o ângulo original'
+        return f"{a['mode']}   ·   Horizontal {a['yaw']:+.1f}°   ·   Nivelamento {a['roll']:+.1f}°"
+
+    def edit_alignment():
+        hover()
+        result=modal('Centragem frontal')
+        if not result:return
+        frame,close=result
+        mode=tk.StringVar(frame,state['center_mode'])
+        library.label(frame,'A centragem automática procura os dois visores vermelhos do painel em cinco momentos.',white,15,True).pack(pady=(15,5))
+        library.label(frame,'Sem uma referência estável, mantém o ângulo original. O plano do condutor fica sempre igual.',muted).pack()
+        row=tk.Frame(frame,bg=panel)
+        row.pack(pady=18)
+        sliders=[]
+        def update():
+            for scale in sliders:scale.configure(state='normal' if mode.get()=='Manual' else 'disabled')
+        for name in ('Automática','Manual'):
+            tk.Radiobutton(row,text=name,variable=mode,value=name,command=update,indicatoron=False,
+                bg=field,fg=white,selectcolor='#176353',activebackground='#176353',activeforeground=white,
+                font=(family,-15,'bold'),relief='flat',bd=0,padx=25,pady=9).pack(side='left',padx=4)
+        for label,value in zip(('Horizontal   ·   Direção da câmara','Nivelamento   ·   Rotação da imagem'),state['manual']):
+            library.label(frame,label).pack(pady=(10,0))
+            scale=tk.Scale(frame,from_=-10,to=10,resolution=.5,orient='horizontal',length=460,
+                           bg=panel,fg=white,troughcolor=field,activebackground=mint,highlightthickness=0,bd=0)
+            scale.set(value)
+            scale.pack()
+            sliders.append(scale)
+        update()
+        library.label(frame,'Valores em graus. Para voltar ao ângulo original, escolhe Manual e coloca ambos a zero.',muted).pack(pady=16)
+        actions=tk.Frame(frame,bg=panel)
+        actions.pack()
+        def apply(compare=False):
+            state.update(center_mode=mode.get(),manual=tuple(scale.get() for scale in sliders))
+            settext(centerbtn,'Centragem · '+('Auto' if mode.get()=='Automática' else 'Manual'))
+            close()
+            if compare:start('preview')
+        library.button(actions,'Aplicar',apply,True).pack(side='left',padx=5)
+        if state['src'].lower().endswith('.insv'):
+            library.button(actions,'Aplicar e comparar',lambda:apply(True)).pack(side='left',padx=5)
 
     def edit_priorities():
         nonlocal levels
@@ -433,8 +524,8 @@ def main():
             if top<area.canvasy(0) or top+e.widget.master.winfo_height()>area.canvasy(area.winfo_height()):
                 area.yview_moveto(max(0,top-50)/max(1,rows.winfo_height()))
         notes=('Em Muito alta, o pico de velocidade tem lugar reservado quando viável.',
-               'Acidentes, polícia e imprevistos dependem de marcas ou sugestões da API.',
-               'A identificação de cenários marcantes requer a comparação opcional por API.')
+               'Acidentes, polícia e imprevistos dependem de marcas ou sugestões do Ollama.',
+               'A identificação de cenários marcantes requer o Ollama local.')
         for (group,names),note in zip(GROUPS,notes):
             tk.Label(rows,text=group,fg=mint,bg=panel,font=(family,-15,'bold')).pack(anchor='w',pady=(10,0))
             tk.Label(rows,text=note,fg=muted,bg=panel,font=(family,-12)).pack(anchor='w',pady=(0,5))
@@ -463,49 +554,70 @@ def main():
         result=modal('Momentos prioritários')
         if not result:return
         frame,close=result
-        def label(text,color=muted):
-            tk.Label(frame,text=text,bg=panel,fg=color,font=(family,-14),justify='left',wraplength=650).pack(anchor='w',pady=6)
-        label('Indica os tempos na volta original em minutos e segundos. Separa vários momentos com espaços, por exemplo 06:12  15:40.')
-        label('Estas marcas só se aplicam à gravação atual nesta sessão. O modo Inéditos continua a respeitar o histórico.')
-        inputs=[]
-        for name in engine.MARKS:
-            label(name,mint)
-            e=tk.Entry(frame,bg=field,fg=white,insertbackground=mint,bd=0,font=(family,-16))
-            e.insert(0,'  '.join(f'{t//120:02d}:{t//2%60:02d}' for t,names in sorted(state.get('marks',{}).items()) if name in names))
-            e.pack(fill='x',ipady=7)
-            inputs.append(e)
-        def apply_marks():
-            try:marks=engine.parse_marks([e.get() for e in inputs])
-            except ValueError as exc:
-                mb.showerror('Verifica os tempos',str(exc),parent=frame)
-                return
-            state['marks']=marks
-            settext(mark_button,f'Momentos marcados · {len(marks)}' if marks else 'Marcar momentos · opcional')
-            close()
-        tk.Button(frame,text='Aplicar',command=apply_marks,bg=mint,fg=ink,font=(family,-15,'bold'),bd=0,padx=22,pady=8).pack(anchor='e',pady=16)
-        inputs[0].focus_set()
+        def changed():
+            count=sum(map(len,state.get('marks',{}).values()))
+            settext(mark_button,f'Momentos marcados · {count}' if count else 'Marcar momentos · opcional')
+        library.edit_marks(frame,state,changed)
 
     def help_modal(topic=None):
         hover()
-        result=modal('Guia de utilização')
+        result=modal('Ajuda da MotoCut')
         if not result:return
         frame,_=result
+        tabs=tk.Frame(frame,bg=panel)
+        tabs.pack(fill='x',pady=(0,10))
         scroll=ttk.Scrollbar(frame)
         scroll.pack(side='right',fill='y')
-        guide=tk.Text(frame,bg=panel,fg=white,bd=0,wrap='word',highlightthickness=0,selectbackground=field,font=(family,-15),padx=5,pady=5,yscrollcommand=scroll.set)
+        guide=tk.Text(frame,bg=panel,fg=white,bd=0,wrap='word',highlightthickness=0,
+                      selectbackground=field,font=(family,-15),padx=6,pady=5,spacing2=3,yscrollcommand=scroll.set)
         guide.pack(fill='both',expand=True)
         scroll.configure(command=guide.yview)
-        guide.tag_configure('section',foreground=mint,font=(family,-16,'bold'),spacing1=13,spacing3=5)
-        target='1.0'
-        for heading,short,body,x,y in topics:
-            if heading==topic:target=guide.index('end-1c')
-            guide.insert('end',heading+'\n','section')
-            guide.insert('end',body+'\n')
+        guide.tag_configure('section',foreground=mint,font=(family,-17,'bold'),spacing1=14,spacing3=5)
         guide.tag_configure('chosen',foreground='#ffe1a3')
-        if topic:
-            guide.tag_add('chosen',target,target+' lineend')
-            guide.after_idle(lambda:guide.yview(target) if guide.winfo_exists() else None)
-        guide.configure(state='disabled')
+        guide.tag_configure('settings',background=field,foreground=white,lmargin1=12,lmargin2=12,
+                            spacing1=5,spacing3=5,font=(family,-14))
+        guide.tag_configure('intro',foreground=muted,font=(family,-14),spacing3=7)
+        buttons=[]
+        positions=[None,None]
+        current=None
+        def page(index):
+            nonlocal current
+            if current==index:return
+            if current is not None:positions[current]=guide.yview()[0]
+            current=index
+            for i,button in enumerate(buttons):
+                button.configure(bg=mint if i==index else field,fg=ink if i==index else white)
+            guide.configure(state='normal')
+            guide.delete('1.0','end')
+            target='1.0'
+            if index:
+                guide.insert('end','PROCESSAMENTO LOCAL    /    v0.18    /    Python · Tkinter · FFmpeg · OpenCV · Ollama\n','intro')
+                guide.insert('end','Definições atuais\n','section')
+                lo,hi=length.get().strip(),upper.get().strip()
+                duration=f'{lo} s' if lo==hi else f'{lo} a {hi} s'
+                videos=count.get().strip()
+                mode='Montagem' if state['mix'] else 'Contínua'
+                traffic='ativo' if state['traffic'] else 'desligado'
+                vision='ativo' if state['ollama'] else 'desligado'
+                guide.insert('end',f"{videos} {'vídeo' if videos=='1' else 'vídeos'}   ·   {duration}   ·   {state['fresh']}   ·   {mode}   ·   {state['pref']}   ·   Zoom {state['zoom']}\n",'settings')
+                guide.insert('end',f"Trânsito {traffic}   ·   Varrimento Ollama {vision}   ·   Prioridade da velocidade {LEVELS[levels['Velocidade']].lower()}\n",'settings')
+            sections=processing if index else [(h,b) for h,_,b,*_ in topics]
+            for heading,body in sections:
+                chosen=not index and topic==heading
+                if chosen:target=guide.index('end-1c')
+                guide.insert('end',heading+'\n',('section','chosen') if chosen else 'section')
+                guide.insert('end',body+'\n')
+            guide.configure(state='disabled')
+            def restore():
+                if guide.winfo_exists() and current==index:
+                    if positions[index] is None:guide.yview(target)
+                    else:guide.yview_moveto(positions[index])
+            guide.after_idle(restore)
+        for i,name in enumerate(('Guia de utilização','Como funciona')):
+            tab=library.button(tabs,name,lambda i=i:page(i))
+            tab.pack(side='left',padx=(0,8))
+            buttons.append(tab)
+        page(0)
 
     def gallery(folder_path, thumbs):
         nonlocal overlay
@@ -528,11 +640,18 @@ def main():
         scroll.configure(command=listing.yview)
         project=json.loads((folder_path/'projeto.json').read_text(encoding='utf8'))
         details={item['file']:item for item in project['clips']}
+        if project.get('alignment'):library.label(frame,alignment_text(project['alignment']),muted,13).pack()
+        if project.get('warnings'):library.label(frame,' · '.join(project['warnings']),'#ffcd81',13).pack()
+        if project.get('ollama'):
+            ai=project['ollama']
+            library.label(frame,f"Ollama · {ai['samples']} amostras · {ai['cache_hits']} em cache · {len(ai['findings'])} para rever",mint).pack()
         if project.get('panel'):
             n=project['valid_samples']
             tk.Label(frame,text=f'Painel · {n} leituras aceites' if n else 'Sem leitura do painel · seleção visual',bg=panel,fg=mint).pack()
         if project.get('traffic') and project.get('traffic_event_samples')==0:
             tk.Label(frame,text='Trânsito · sem eventos detetados nesta volta',bg=panel,fg=muted).pack()
+        elif project.get('traffic') and 'traffic_kept_samples' in project:
+            library.label(frame,f"Trânsito · {project['traffic_kept_samples']} de {project['traffic_event_samples']} amostras passaram o filtro",muted).pack()
         marks=project.get('marks_s',{})
         if marks:
             included=sum(any(x['start']<=float(t)<x['start']+x['seconds'] for x in details.values()) for t in marks)
@@ -550,7 +669,13 @@ def main():
             if selected():
                 clip=details[selected().name]
                 prefix='Prioridade '+clip['priority'].lower()+' · ' if clip.get('priority') else ''
-                reason_label.configure(text=prefix+' · '.join(clip.get('reasons',[])))
+                notes=[]
+                for second,row in project.get('ollama',{}).get('findings',{}).items():
+                    if clip['start']<=float(second)<clip['start']+clip['seconds']:
+                        for hint,confidence in row.items():
+                            if confidence in ('likely','clear'):
+                                notes.append(hint+' · '+('indícios fortes' if confidence=='clear' else 'provável'))
+                reason_label.configure(text=prefix+' · '.join(clip.get('reasons',[]))+('\nOllama · '+' / '.join(dict.fromkeys(notes)) if notes else ''))
             data=thumbs.get(selected())
             preview_label.image=tk.PhotoImage(data=base64.b64encode(data)) if data else None
             preview_label.configure(image=preview_label.image or '',text='' if data else 'Sem miniatura')
@@ -577,6 +702,10 @@ def main():
             kind,v=events.get()
             if kind=='status':
                 settext(msg,v[:58])
+                if v.startswith('Ollama · ') and '/' in v.split()[2]:
+                    done,total=map(int,v.split()[2].split('/'))
+                    progress.stop()
+                    progress.configure(mode='determinate',maximum=total,value=done-1)
                 if v.startswith(('Painel · ','Trânsito · ')) and v.split()[2].endswith('%'):
                     progress.stop()
                     progress.configure(mode='determinate',maximum=100,value=int(v.split()[2][:-1]))
@@ -589,22 +718,24 @@ def main():
                 settext(msg,'Processamento interrompido');mb.showerror('MotoCut',v)
             elif kind=='preview':
                 settext(msg,'Comparação pronta')
-                v,shown_flip,front=v
-                win=tk.Toplevel(w);win.configure(bg=bg);win.title('Comparar enquadramentos · Estrada na lente '+('Traseira' if front else 'Frontal'))
+                (v,captions,alignment),shown_flip,front=v
+                win=tk.Toplevel(w);win.configure(bg=bg);win.title('Comparar enquadramentos · Zoom '+state['zoom']+' · Estrada na lente '+('Traseira' if front else 'Frontal'))
                 pic=tk.PhotoImage(data=base64.b64encode(v))
-                win.pic=pic.subsample(2) if w.winfo_screenwidth()<1140 else pic
-                tk.Label(win,image=win.pic,bg=bg).grid(row=0,columnspan=4,padx=12,pady=12)
+                win.pic=pic.subsample(2) if w.winfo_screenwidth()<pic.width()+44 or w.winfo_screenheight()<660 else pic
+                tk.Label(win,image=win.pic,bg=bg).grid(row=0,columnspan=len(captions),padx=12,pady=12)
                 def invert():
                     state['flip']=not shown_flip
                     angles['flip_'+state['profile']]=state['flip']
                     settings.write_text(json.dumps(angles))
                     win.destroy()
                     start('preview')
-                tk.Button(win,text='Inverter condutor 180°' if not shown_flip else 'Repor orientação do condutor',command=invert,bg=field,fg=white,relief='flat',pady=8).grid(row=2,columnspan=4)
-                for j,s in enumerate(['Estrada 8°','Estrada 14°','Estrada 20°','Condutor']):
+                tk.Button(win,text='Inverter condutor 180°' if not shown_flip else 'Repor orientação do condutor',command=invert,bg=field,fg=white,relief='flat',pady=8).grid(row=3,columnspan=len(captions))
+                tk.Label(win,text=alignment_text(alignment),bg=bg,fg=white,pady=8).grid(row=2,columnspan=len(captions))
+                for j,s in enumerate(captions):
                     tk.Label(win,text=s,bg=bg,fg=mint,pady=9).grid(row=1,column=j)
             else:
                 settext(msg,'Concluído · 100%')
+                shelf.refresh()
                 gallery(*v)
         w.after(100,poll)
     w.bind('<Control-o>',lambda e:None if state['busy'] or overlay else browse())

@@ -32,6 +32,16 @@ def parse_marks(values):
             result.setdefault(2*(int(m)*60+int(s)),set()).add(label)
     return {p:sorted(names) for p,names in result.items()}
 
+TRAFFIC_CUES={'Aproximação possível','Movimento lateral possível','Outra mota'}
+
+def traffic_only(names):
+    return bool(names) and set(names)<=TRAFFIC_CUES|{'Mudança de luz'} and bool(TRAFFIC_CUES.intersection(names))
+
+def frequent_traffic(p,traffic):
+    # At 2 fps, repeated cues throughout a 30 s window often describe one queue.
+    ticks=[t for t in range(p-30,p+31) if TRAFFIC_CUES.intersection(traffic.get(t,{}))]
+    return len(ticks)>=12 and ticks[-1]-ticks[0]>=20
+
 def events_at(p,speed,turns,traffic,top,visual):
     found={}
     km=speed.get(p)
@@ -42,14 +52,18 @@ def events_at(p,speed,turns,traffic,top,visual):
         diff=samples[-1][1]-samples[0][1]
         if diff<=-20 and median(changes)<=-4 and max(changes)<=3:
             # Sparse readings alone often reflect a single misread digit.
-            if len(samples)==5 or (diff<=-25 and max(changes)<=0):
+            # Do not promote routine approaches to a stop on the LCD alone.
+            sustained=samples[0][1]>=65 or diff<=-35
+            if sustained and (len(samples)==5 or (diff<=-25 and max(changes)<=0)):
                 found['Desaceleração forte']=min(16,-diff*.4)
         if diff>=17 and median(changes)>=3 and min(changes)>=-3:
             found['Aceleração']=min(11,diff*.36)
     s=p//2
     if turns and turns[s]>.15:
         curved=sum(x>.15 for x in turns[max(0,s-4):s+5])
-        found['Curvas seguidas' if curved>=4 else 'Curva']=3 if curved>=4 else 2
+        # Reject isolated weak lateral jitter before promoting a bend.
+        if turns[s]>=.25 or max(turns[max(0,s-1)],turns[min(s+1,len(turns)-1)])>.15:
+            found['Curvas seguidas' if curved>=4 else 'Curva']=3 if curved>=4 else 2
     for name,value in traffic.get(p,{}).items():
         found[name]=value*(.45 if turns and turns[s]>.15 else 1)
     if not found:found['Variação visual' if visual>2 else 'Movimento']=0
@@ -75,6 +89,7 @@ def select(scores,duration,count,length,old,fresh,speed,key,proxy,status,choose,
     for v in used:prefix.append(prefix[-1]+v)
     top=max(speed.values(),default=0)
     candidates=[]; reasons=[]; overlaps=[]
+    routine=set(); nearby_repeats=set()
     for i in range(len(used)-width+1):
         p=i+length
         s=p//2
@@ -92,6 +107,12 @@ def select(scores,duration,count,length,old,fresh,speed,key,proxy,status,choose,
         for name in sorted(marked.get(p,())):found[name]=40
         reasons.append(sorted(found,key=lambda n:(rank([n]),found[n]),reverse=True))
         weight=visual+sum(found.values())
+        if traffic_only(found):
+            # A second label on the same vehicle is not independent evidence.
+            weight=visual+max(found.values())
+            if frequent_traffic(p,traffic):
+                routine.add(i)
+                weight=visual+.25*max(found.values())
         if top and top>=30 and km==top:weight+=15
         overlaps.append(prefix[i+width]-prefix[i])
         candidates.append(weight)
@@ -124,23 +145,58 @@ def select(scores,duration,count,length,old,fresh,speed,key,proxy,status,choose,
               left[max(0,i+1-width)]+right[max(0,len(allowed)-i-width)]>=count-1]
     priority=max((i for i in feasible if levels['Velocidade']==3 and 'Velocidade' in reasons[i]),
                  key=lambda i:(speed[i+length],candidates[i]),default=None)
+    def strength(i):
+        value=rank(reasons[i])
+        if i in routine and value<3 and all(levels[k]==DEFAULTS[k] for k in reasons[i]):
+            return min(value,1)
+        return value
     ranking=candidates[:]
     if mode=='Inéditos':
         ranking=[q if not overlaps[i] else float('-inf') for i,q in enumerate(candidates)]
     elif mode=='Variados' and feasible:
         # Keep the strongest feasible anchor and vary the remaining shots.
-        anchor=priority if priority is not None else max(feasible,key=lambda i:(rank(reasons[i]),candidates[i]))
+        anchor=priority if priority is not None else max(feasible,key=lambda i:(strength(i),candidates[i]))
         rng=random.SystemRandom()
         for i,q in enumerate(candidates):
             ranking[i]=q-25*overlaps[i]/width+rng.uniform(-1.6,1.6)
             if reasons[i][0]==reasons[anchor][0]:ranking[i]-=2
             if abs(i-anchor)<width*1.6:ranking[i]-=8
         priority=anchor
+    # Keep two distinct highlights per common high-priority action before
+    # comparing repeats against the best available medium-priority alternatives.
+    # Keep manual marks and top-tier events outside the traffic grouping.
+    # Different labels can describe the very same ride behind a vehicle.
+    # Keep alternatives eligible for tight timelines and exact counts.
+    traffic_leaders=[]
+    traffic_candidates=[i for i in feasible if traffic_only(reasons[i]) and strength(i)<3]
+    for i in sorted(traffic_candidates,key=lambda i:(i==priority,strength(i),ranking[i]),reverse=True):
+        if any(abs(i-j)<180 for j in traffic_leaders):
+            nearby_repeats.add(i)
+            ranking[i]-=4
+        else:
+            traffic_leaders.append(i)
+    representatives={}
+    repeated=set()
+    for i in sorted(feasible,key=lambda i:(i==priority,ranking[i]),reverse=True):
+        if i in nearby_repeats:continue
+        label='traffic' if traffic_only(reasons[i]) else reasons[i][0]
+        if label not in representatives:
+            representatives[label]=[i]
+            ranking[i]+=8
+        elif count>=3 and levels==DEFAULTS and strength(i)==2:
+            leaders=representatives[label]
+            if len(leaders)<2 and all(abs(i-j)>=width for j in leaders):
+                leaders.append(i)
+            elif all(abs(i-j)>=width for j in leaders):
+                repeated.add(i)
+    for i in repeated:
+        ranking[i]-=12
     # One extra clip in a higher tier outweighs all lower-tier tie breakers.
     # Normalise secondary scores so history and random variation stay within a tier.
     scale=1+max((abs(ranking[i]) for i in feasible),default=0)
     for i in feasible:
-        ranking[i]=(count+1)**rank(reasons[i])+ranking[i]/(scale*(4*count+1))
+        effective=0 if i in nearby_repeats else 1 if i in repeated else strength(i)
+        ranking[i]=(count+1)**effective+ranking[i]/(scale*(4*count+1))
     if priority is not None:
         if levels['Velocidade']==3 and 'Velocidade' in reasons[priority]:
             # Keep competing centres far enough away for a full-length highlight
@@ -152,6 +208,9 @@ def select(scores,duration,count,length,old,fresh,speed,key,proxy,status,choose,
                     ranking[i]-=(count+1)**3
         # Reserve one slot without changing the scores reported in projeto.json.
         ranking[priority]=(2*count+1)*(1+max(abs(q) for q in ranking if q!=float('-inf')))
+    # Prefer peaks at least 45 seconds apart within a priority tier. The second
+    # path allows adjacent clips when the requested count or priorities need it.
+    extra=max(0,90-width)
     best=[0.]*(len(candidates)+width)
     trace=[]
     for k in range(count):
@@ -159,8 +218,14 @@ def select(scores,duration,count,length,old,fresh,speed,key,proxy,status,choose,
         take=bytearray(len(candidates))
         for i,q in enumerate(ranking):
             v=best[i]+q
+            step=1
+            if k and extra:
+                v-=.5/count
+                if i>=extra and best[i-extra]+q>=v:
+                    v=best[i-extra]+q
+                    step=2
             if v>nxt[i+width-1]:
-                take[i]=1
+                take[i]=step
                 nxt[i+width]=v
             else:nxt[i+width]=nxt[i+width-1]
         trace.append(take)
@@ -172,14 +237,15 @@ def select(scores,duration,count,length,old,fresh,speed,key,proxy,status,choose,
     for take in reversed(trace):
         while not take[i]:i-=1
         selected.append(i)
-        i-=width
+        i-=width+(extra if take[i]==2 else 0)
     groups=[[(i/2,length,candidates[i])] for i in sorted(selected,key=lambda x:(x!=priority,-rank(reasons[x]),-candidates[x],x))]
-    peaks=[dict(source_s=(i+length)/2,score=round(q,3),kmh=speed.get(i+length),reasons=reasons[i],priority=LEVELS[rank(reasons[i])],selected=i in selected)
+    peaks=[dict(source_s=(i+length)/2,score=round(q,3),kmh=speed.get(i+length),reasons=reasons[i],priority=LEVELS[rank(reasons[i])],selected=i in selected,
+                frequent_traffic=i in routine,nearby_traffic=i in nearby_repeats)
            for i,q in enumerate(candidates) if i in selected or
            (q> (candidates[i-1] if i else -1e9) and q==max(candidates[max(0,i-4):i+5]))]
     return groups,sorted(peaks,key=lambda x:(-rank(x['reasons']),-x['score']))
 
-def adapt(groups,scores,speed,duration,lo,hi,blocked=()):
+def adapt(groups,scores,speed,duration,lo,hi,blocked=(),labels=None):
     centers=sorted(t+lo/2 for [(t,_,_)] in groups)
     reserved={}
     top=max(speed.values(),default=0)
@@ -232,5 +298,21 @@ def adapt(groups,scores,speed,duration,lo,hi,blocked=()):
             if any(not any(j in speed for j in range(p,p+8))
                    for p in range(round(2*c),round(2*c)+cap-7)):
                 length=cap
+        reasons=(labels or {}).get(c,[])
+        if reasons and not any(r in MARKS+HINTS[:3]+('Velocidade','Desaceleração forte','Curvas seguidas') for r in reasons):
+            # Extend a short burst only while adjacent samples still support it.
+            active=0
+            for sign in (-1,1):
+                quiet=0
+                for step in range(1,cap+1):
+                    tick=round(c*2)+sign*step
+                    velocity=[speed[j] for j in range(tick-2,tick+3) if j in speed]
+                    motion=scores[min(len(scores)-1,max(0,tick//2))]
+                    if motion>max(threshold*1.25,2) or (len(velocity)>=3 and max(velocity)-min(velocity)>=14):
+                        active=max(active,step)
+                        quiet=0
+                    else:quiet+=1
+                    if quiet>=4:break
+            length=min(length,max(lo,active+4))
         reserved[c]=length
         group[0]=(c-length/2,length,q)

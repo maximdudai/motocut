@@ -1,14 +1,34 @@
+param([switch]$BuildOnly)
 $ErrorActionPreference = 'Stop'
-$root = Split-Path -Parent $PSCommandPath
-$python = & py -3.12 -c "import sys; print(sys.executable)"
-if ($LASTEXITCODE -ne 0) { throw 'Python 3.12 indisponível.' }
-$pythonw = Join-Path (Split-Path -Parent $python) 'pythonw.exe'
-if (!(Test-Path -LiteralPath $pythonw)) { throw 'pythonw.exe indisponível.' }
+$root = $PSScriptRoot
+$versionLine = Select-String -LiteralPath (Join-Path $root 'interface.py') -Pattern "^VERSION='(\d+\.\d+)'$"
+$version = $versionLine.Matches[0].Groups[1].Value
+$check = 'import sys; assert sys.version_info[:2]==(3,12) and sys.maxsize>2**32; print(sys.base_prefix)'
+$pythonHome = $null
+if (Get-Command py.exe -ErrorAction SilentlyContinue) {
+    $pythonHome = & py.exe -3.12 -c $check 2>$null
+}
+if (!$pythonHome) { $pythonHome = & python.exe -c $check }
+if (!$pythonHome -or !(Test-Path -LiteralPath (Join-Path $pythonHome 'python312.dll'))) {
+    throw 'Instale Python 3.12 x64 com Tkinter.'
+}
+# Preserve CPython's signed binaries. Only the local process filename changes.
+$runtime = Join-Path $root '.runtime'
+New-Item -ItemType Directory -Force -Path $runtime | Out-Null
+$exe = Join-Path $runtime "MotoCUT - v$version.exe"
+$icon = Join-Path $root 'MotoCut.ico'
+foreach ($file in 'python312.dll','python3.dll','vcruntime140.dll','vcruntime140_1.dll') {
+    $source = Join-Path $pythonHome $file
+    if (Test-Path -LiteralPath $source) { Copy-Item -LiteralPath $source -Destination $runtime -Force }
+}
+Copy-Item -LiteralPath (Join-Path $pythonHome 'pythonw.exe') -Destination $exe -Force
+[IO.File]::WriteAllLines((Join-Path $runtime 'pyvenv.cfg'),[string[]]@("home = $pythonHome",'include-system-site-packages = false'))
 $shell = New-Object -ComObject WScript.Shell
 $shortcut = $shell.CreateShortcut((Join-Path $root 'MotoCut.lnk'))
-$shortcut.TargetPath = $pythonw
+$shortcut.TargetPath = $exe
 $shortcut.Arguments = '"{0}"' -f (Join-Path $root 'MotoCut.pyw')
+$shortcut.Description = "MotoCUT - v$version"
 $shortcut.WorkingDirectory = $root
-$shortcut.IconLocation = Join-Path $root 'MotoCut.ico'
+$shortcut.IconLocation = "$icon,0"
 $shortcut.Save()
-Invoke-Item -LiteralPath (Join-Path $root 'MotoCut.lnk')
+if (!$BuildOnly) { Invoke-Item -LiteralPath (Join-Path $root 'MotoCut.lnk') }

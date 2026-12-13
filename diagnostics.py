@@ -33,4 +33,4 @@ def configure():
         handler = logging.NullHandler()
     handler.setFormatter(SafeFormatter('%(asctime)s %(levelname)s %(message)s'))
     logging.basicConfig(level=logging.DEBUG if DEV else logging.WARNING, handlers=[handler])
-    logging.debug('MotoCut 0.15 | Python %s | DEV', sys.version.split()[0])
+    logging.debug('MotoCut 0.18 | Python %s | DEV', sys.version.split()[0])

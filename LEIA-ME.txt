@@ -1,0 +1,55 @@
+MotoCUT 0.18 | Windows
+Consulta README.md para instalar Python 3.12 x64, FFmpeg e os módulos opcionais.
+Com a app fechada, executa Abrir MotoCut.ps1 para criar o atalho MotoCut.lnk.
+Volta a executar o script depois de atualizar a app ou o Python.
+O modo normal usa dev.txt com o valor 0. O valor 1 ativa os diagnósticos.
+
+A seleção agrupa sinais de trânsito próximos e reduz o peso de situações repetidas.
+Se faltarem alternativas, pode reutilizar o mesmo tipo de cena para completar o pedido.
+
+Primeiro teste
+Seleciona o INSV original e mantém o LRV ao lado. Experimenta 5 vídeos de 12 a 30 s,
+Variados, Equilibrado, Auto, 20°, zoom 10% e rotação de 0,5 s. Confirma o ângulo
+em Comparar enquadramentos. O zoom não altera o plano do condutor nem o OCR.
+A centragem automática procura dois visores vermelhos em cinco momentos.
+Sem deteção estável mantém o ângulo original. Em Centragem · Auto,
+escolhe Manual para ajustar a horizontal e o nivelamento até ±10°.
+Ao mudar de ficheiro volta à centragem automática.
+Trânsito e Ollama começam ligados. Se falharem, a app avisa e continua. A primeira análise é mais
+lenta. As análises seguintes podem reutilizar a cache.
+Não é preciso apagar o histórico. Limpar seleção permite reutilizar excertos.
+
+Exportações
+A coluna esquerda reúne a pasta de saída atual e a pasta de vídeos predefinida. Clica numa sessão para expandir ou recolher.
+Clica num vídeo para o abrir. Atualizar volta a ler os projetos concluídos.
+Um vídeo em falta aparece como indisponível.
+
+Ollama e marcas
+Ollama · visão local vem ligado. Quando ativo, verifica janelas de quatro
+imagens a cada 20 segundos, perto do fim e em candidatos de movimento e trânsito.
+Não cobre cada fotograma. Indícios fortes e Provável são hipóteses do modelo,
+não probabilidades calibradas. Revê os resultados antes de os utilizar.
+A opção Marcar momentos aceita vários itens. Indica o tipo e o tempo original,
+clica em Aplicar e repete. Cada marca pede verificação local mesmo que o
+varrimento automático esteja desligado. Remover elimina apenas a marca.
+Uma marca manual mantém a prioridade escolhida mesmo se não for detetada.
+As marcas duram durante a sessão desta gravação e ficam no projeto exportado.
+
+Instala o Ollama portátil e o modelo qwen3-vl:4b na pasta OllamaLocal ao lado
+da pasta da aplicação. Segue os passos da secção de Ollama no README.md.
+A aplicação inicia o serviço em 127.0.0.1:11439 quando necessário, com o
+modelo local e a nuvem desativada. O serviço pode continuar ativo depois
+de fechar a app. O pedido indica dois minutos de retenção do modelo.
+A cache guarda classificações e tempos, não imagens. A pasta de saída
+pode incluir caminhos e metadados pessoais. Não publicar esta pasta.
+
+A seleção favorece destaques separados por pelo menos 45 s quando há alternativas
+de prioridade equivalente. O filtro de trânsito usa persistência, curvas e variação
+do painel para reduzir situações comuns. A galeria mostra quantas amostras passaram.
+Em Montagem, um clip elegível de 8 a 18 s pode mostrar a ação ao terceiro segundo.
+O áudio mantém a ordem original. A seleção respeita o histórico em Inéditos.
+
+Zoom frontal de 0% a 30% em passos de 5%. Compara o enquadramento antes de exportar.
+Exportações ou Ctrl+B abre e fecha a coluna lateral. Em janelas pequenas a lista
+recolhe automaticamente. As miniaturas recentes ficam em memória durante a sessão.
+F1 > Como funciona explica as fases de análise e mostra as definições atuais.

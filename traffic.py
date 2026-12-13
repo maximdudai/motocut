@@ -62,10 +62,16 @@ def follow(tracks,boxes):
             events['Movimento lateral possível']=11
     return live,events
 
+def road_filter(insv,yaw,w,h,hf,vf):
+    # In a dual-lens LRV the right half corresponds to INSV video track 0.
+    side=0 if 90<abs(yaw)%360<270 else 1
+    src=(f'crop=iw/2:ih:{side}*iw/2:0,v360=input=fisheye:ih_fov=190:iv_fov=190'
+         if insv else f'v360=input=equirect:yaw={yaw}')
+    return src+f':output=flat:w={w}:h={h}:h_fov={hf}:v_fov={vf}'
+
 def scan(proxy,insv,yaw,duration,status):
     detect=detector()
-    src=('crop=iw/2:ih:'+str(int(90<abs(yaw)%360<270))+'*iw/2:0,v360=input=fisheye:ih_fov=190:iv_fov=190' if insv else f'v360=input=equirect:yaw={yaw}')
-    vf='fps=2,'+src+':output=flat:w=416:h=416:h_fov=89:v_fov=89,format=bgr24'
+    vf='fps=2,'+road_filter(insv,yaw,416,416,89,89)+',format=bgr24'
     cmd=['ffmpeg','-nostdin','-v','error','-i',proxy,'-an','-vf',vf,'-f','rawvideo','-']
     events={};tracks=[];i=0
     with sp.Popen(cmd,stdout=sp.PIPE,stderr=sp.DEVNULL,creationflags=getattr(sp,'CREATE_NO_WINDOW',0)) as p:
@@ -81,3 +87,26 @@ def scan(proxy,insv,yaw,duration,status):
             if p.poll() is None and len(data)==416*416*3:p.kill()
         if p.wait() or i<2*duration-2:raise ValueError('Análise de trânsito incompleta.')
     return events
+
+
+INTERACTIONS=('Aproximação possível','Movimento lateral possível')
+
+def editorial(events,speed,turns):
+    # Filter after reading the raw cache so the vision sampler still sees every lead.
+    filtered={}
+    for tick,raw in events.items():
+        row=raw.copy()
+        if any(name in raw for name in INTERACTIONS):
+            window=range(tick-2,tick+3)
+            readings=[speed[i] for i in window if i in speed]
+            slow=len(readings)>=3 and max(readings)<=35
+            change=len(readings)>=3 and max(readings)-min(readings)>=17
+            turning=bool(turns and turns[min(tick//2,len(turns)-1)]>.15)
+            for name in INTERACTIONS:
+                if name not in raw:continue
+                sustained=any(name in events.get(tick+d,{}) for d in (-1,1))
+                # Slow queues and camera turns need independent supporting evidence.
+                if not change and (not sustained or slow or turning):
+                    del row[name]
+        if row:filtered[tick]=row
+    return filtered
