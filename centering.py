@@ -4,7 +4,8 @@ Calibration uses the same v360 projection as the renderer, independent of OCR.
 from functools import lru_cache
 from pathlib import Path
 from statistics import median
-import tempfile,math
+import tempfile,math,logging
+from concurrent.futures import ThreadPoolExecutor
 
 W,H=270,480
 LIMIT=10
@@ -73,12 +74,28 @@ def solve(base,horizontal,level):
     if abs(yaw)>15 or abs(roll)>10:return None
     return round(max(-LIMIT,min(LIMIT,yaw)),1),round(max(-6,min(6,roll)),1)
 
+def decode(ff,*args):
+    try:
+        return ff('-hwaccel','cuda',*args)
+    except ValueError:
+        logging.debug('NVDEC unavailable for sample, retrying in software')
+        return ff(*args)
+
+@lru_cache(maxsize=2)
+def reference_frames(src,mtime,track,duration,ff):
+    # Keep only five lossless samples per lens in memory across zoom/pitch edits.
+    def extract(portion):
+        return decode(ff,'-ss',str(duration*portion),'-i',src,'-map',f'0:v:{track}','-an',
+                      '-vf','scale=768:768','-frames:v','1','-c:v','png','-f','image2pipe','-')
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        return tuple(pool.map(extract,(.1,.3,.5,.7,.9)))
+
 def estimate(src,track,duration,down,zoom,ff,view):
     with tempfile.TemporaryDirectory() as temp:
         pattern=Path(temp)/'%d.png'
-        for i,portion in enumerate((.1,.3,.5,.7,.9),1):
-            ff('-ss',str(duration*portion),'-i',src,'-map',f'0:v:{track}','-an',
-               '-vf','scale=768:768','-frames:v','1',Path(temp)/f'{i}.png')
+        frames=reference_frames(str(src),Path(src).stat().st_mtime_ns,track,duration,ff)
+        for i,data in enumerate(frames,1):
+            (Path(temp)/f'{i}.png').write_bytes(data)
         def sample(yaw,roll,z=0):
             filt=view(down,small=True,zoom=z,yaw=yaw,roll=roll)+',format=rgb24'
             raw=ff('-i',pattern,'-vf',filt,'-f','rawvideo','-')

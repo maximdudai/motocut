@@ -111,3 +111,22 @@ class EditingTests(unittest.TestCase):
         _,rows=peaks.select([1]*180,180,2,12,[],'Melhores',{},'',None,None,None,traffic=events)
         self.assertEqual({row['source_s'] for row in rows if row['selected']},{20,155})
         self.assertTrue(next(row for row in rows if row['source_s']==50)['nearby_traffic'])
+
+class DecodeTests(unittest.TestCase):
+    def test_nvdec_fallback_preserves_arguments(self):
+        import centering
+        from unittest.mock import Mock,call
+        ff=Mock(side_effect=[ValueError('No CUDA'),b'frame'])
+        args=('-i','source.insv','-map','0:v:1')
+        self.assertEqual(centering.decode(ff,*args),b'frame')
+        self.assertEqual(ff.call_args_list,[call('-hwaccel','cuda',*args),call(*args)])
+
+    def test_reference_frames_keep_order_and_invalidate(self):
+        import centering
+        from unittest.mock import Mock
+        ff=Mock(side_effect=lambda *args:args[args.index('-ss')+1])
+        self.addCleanup(centering.reference_frames.cache_clear)
+        for mtime in (1,1,2):
+            frames=centering.reference_frames('source.insv',mtime,0,100,ff)
+            self.assertEqual(frames,('10.0','30.0','50.0','70.0','90.0'))
+        self.assertEqual(ff.call_count,10)

@@ -25,10 +25,16 @@
 !/MotoCut.ico
 !/screenshots/
 !/screenshots/setup.png
-!/screenshots/priorities.png
+!/screenshots/camera.png
 !/library.py
 !/vision.py
 !/LEIA-ME.txt
 !/test_editorial.py
 !/centering.py
-!/screenshots/processing.png
+!/screenshots/settings.png
+!/hybrid_widgets.py
+!/hybrid_player.py
+!/hybrid_panels.py
+!/Instalar interface.cmd
+!/test_hybrid.py
+!/preview_gpu.py

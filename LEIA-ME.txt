@@ -1,4 +1,17 @@
-MotoCUT 0.18 | Windows
+MotoCUT 0.22 | Interface Híbrida | Windows
+A interface utiliza PySide6 e NumPy em .runtime/qt. Na primeira instalação,
+executa Instalar interface.cmd.
+O FFmpeg tenta usar NVDEC na leitura dos INSV para a centragem e a montagem, com alternativa por CPU. A codificação continua a usar NVENC quando disponível.
+
+A prévia HD usa a GPU via OpenCL quando compatível. Sem suporte, a projeção passa automaticamente para o CPU.
+
+A prévia HD usa o INSV original a 720 × 1280 enquanto a centragem decorre em segundo plano.
+Clica em Original · HD para usar o LRV. Em Câmara, compara Sem correção, Ajustado e Condutor.
+As mudanças de enquadramento são imediatas. Em Ajustes podes configurar a análise.
+O leitor integrado permite navegar na linha temporal, marcar momentos e rever MP4.
+Ctrl+O abre uma gravação. Ctrl+B mostra a biblioteca. Ctrl+M abre as marcas.
+As miniaturas são amostras da gravação e não representam os cortes finais.
+
 Consulta README.md para instalar Python 3.12 x64, FFmpeg e os módulos opcionais.
 Com a app fechada, executa Abrir MotoCut.ps1 para criar o atalho MotoCut.lnk.
 Volta a executar o script depois de atualizar a app ou o Python.
@@ -10,9 +23,9 @@ Se faltarem alternativas, pode reutilizar o mesmo tipo de cena para completar o 
 Primeiro teste
 Seleciona o INSV original e mantém o LRV ao lado. Experimenta 5 vídeos de 12 a 30 s,
 Variados, Equilibrado, Auto, 20°, zoom 10% e rotação de 0,5 s. Confirma o ângulo
-em Comparar enquadramentos. O zoom não altera o plano do condutor nem o OCR.
+no separador Câmara. O zoom não altera o plano do condutor nem o OCR.
 A centragem automática procura dois visores vermelhos em cinco momentos.
-Sem deteção estável mantém o ângulo original. Em Centragem · Auto,
+Sem deteção estável mantém o ângulo original. Em Câmara > Centragem,
 escolhe Manual para ajustar a horizontal e o nivelamento até ±10°.
 Ao mudar de ficheiro volta à centragem automática.
 Trânsito e Ollama começam ligados. Se falharem, a app avisa e continua. A primeira análise é mais
@@ -50,6 +63,6 @@ Em Montagem, um clip elegível de 8 a 18 s pode mostrar a ação ao terceiro seg
 O áudio mantém a ordem original. A seleção respeita o histórico em Inéditos.
 
 Zoom frontal de 0% a 30% em passos de 5%. Compara o enquadramento antes de exportar.
-Exportações ou Ctrl+B abre e fecha a coluna lateral. Em janelas pequenas a lista
+Biblioteca ou Ctrl+B abre e fecha a coluna lateral. Em janelas pequenas a lista
 recolhe automaticamente. As miniaturas recentes ficam em memória durante a sessão.
 F1 > Como funciona explica as fases de análise e mostra as definições atuais.

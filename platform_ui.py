@@ -7,22 +7,9 @@ def configure_windows():
     if os.name != 'nt':
         return
     try:
-        # System DPI awareness keeps Tk 8.6's layout stable.
-        ctypes.windll.user32.SetProcessDPIAware()
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID('MotoCut.Desktop')
-        for path in Path(__file__).parent.glob('Inter-*.ttf'):
-            ctypes.windll.gdi32.AddFontResourceExW(str(path), 0x10, None)
     except OSError:
         pass
-
-
-def work_area(window):
-    if os.name == 'nt':
-        from ctypes import wintypes
-        area = wintypes.RECT()
-        if ctypes.windll.user32.SystemParametersInfoW(48, 0, ctypes.byref(area), 0):
-            return area.left, area.top, area.right-area.left, area.bottom-area.top
-    return 0, 0, window.winfo_screenwidth(), window.winfo_screenheight()
 
 
 def taskbar_identity(window, title):
@@ -38,10 +25,7 @@ def taskbar_identity(window, title):
                     ('value', wt.LPCWSTR), ('padding', ctypes.c_void_p)]
     store = ctypes.c_void_p()
     try:
-        window.update_idletasks()
-        parent = ctypes.windll.user32.GetParent
-        parent.argtypes, parent.restype = [wt.HWND], wt.HWND
-        hwnd = parent(window.winfo_id()) or window.winfo_id()
+        hwnd = int(window.winId())
         iid = uuid.UUID('886d8eeb-8cf2-4446-8d02-cdba1dbdcf99').bytes_le
         shell = ctypes.OleDLL('shell32')
         shell.SHGetPropertyStoreForWindow(wt.HWND(hwnd), iid, ctypes.byref(store))

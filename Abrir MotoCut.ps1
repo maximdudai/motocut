@@ -15,6 +15,11 @@ if (!$pythonHome -or !(Test-Path -LiteralPath (Join-Path $pythonHome 'python312.
 # Preserve CPython's signed binaries. Only the local process filename changes.
 $runtime = Join-Path $root '.runtime'
 New-Item -ItemType Directory -Force -Path $runtime | Out-Null
+$qt = Join-Path $runtime 'qt'
+if (!(Test-Path -LiteralPath (Join-Path $qt 'PySide6\QtMultimedia.pyd')) -or
+    !(Test-Path -LiteralPath (Join-Path $qt 'numpy\__init__.py'))) {
+    throw 'Instale primeiro a interface com Instalar interface.cmd.'
+}
 $exe = Join-Path $runtime "MotoCUT - v$version.exe"
 $icon = Join-Path $root 'MotoCut.ico'
 foreach ($file in 'python312.dll','python3.dll','vcruntime140.dll','vcruntime140_1.dll') {

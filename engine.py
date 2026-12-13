@@ -107,9 +107,13 @@ from peaks import select,adapt,events_at,HINTS,MARKS,LEVELS,tier,parse_marks,pri
 import framing,time,centering
 import dashboard
 def encode(args,tmp,done,total,notify):
-    for codec in [('h264_nvenc','-b:v','14M'),('libx264','-preset','veryfast','-crf','18')]:
+    nvenc=('h264_nvenc','-b:v','14M')
+    attempts=[([],nvenc),([],('libx264','-preset','veryfast','-crf','18'))]
+    if Path(args[args.index('-i')+1]).suffix.lower()=='.insv':
+        attempts.insert(0,(['-hwaccel','cuda'],nvenc))
+    for decode,codec in attempts:
         with tempfile.TemporaryFile() as err:
-            with sp.Popen(['ffmpeg','-nostdin','-v','error','-y','-progress','pipe:1','-nostats',*args,'-c:v',*codec,tmp],
+            with sp.Popen(['ffmpeg','-nostdin','-v','error','-y','-progress','pipe:1','-nostats',*decode,*args,'-c:v',*codec,tmp],
                           stdin=sp.DEVNULL,stderr=err,stdout=sp.PIPE,creationflags=getattr(sp,'CREATE_NO_WINDOW',0)) as p:
                 for line in p.stdout:
                     if line.startswith(b'frame='):
@@ -405,7 +409,7 @@ def make(src,folder,count,length,yaw,key='',status=print,down=14,flip=False,dyna
 def orientation(src,front):
     # Flip only with a strong bright sky at the lower edge in multiple samples.
     try:
-        data=ff('-t','4','-i',src,'-map',f'0:v:{1-front}','-an','-vf','fps=1,'+view(0,True,False,True)+',scale=32:48,format=gray','-f','rawvideo','-')
+        data=centering.decode(ff,'-t','4','-i',src,'-map',f'0:v:{1-front}','-an','-vf','fps=1,'+view(0,True,False,True)+',scale=32:48,format=gray','-f','rawvideo','-')
         votes=[]
         for i in range(0,len(data)-1535,1536):
             top=statistics.mean(data[i:i+288])
@@ -419,7 +423,7 @@ def road_lens(src,fallback):
     scores=[]
     for track in (0,1):
         try:
-            frame=ff('-ss','2','-i',src,'-map',f'0:v:{track}','-an','-vf',view(20,False,False,True)+',scale=136:240,format=rgb24','-frames:v','1','-f','rawvideo','-')
+            frame=centering.decode(ff,'-ss','2','-i',src,'-map',f'0:v:{track}','-an','-vf',view(20,False,False,True)+',scale=136:240,format=rgb24','-frames:v','1','-f','rawvideo','-')
         except ValueError:return fallback
         if len(frame)!=136*240*3:return fallback
         scores.append(sum(1 for y in range(138,196) for x in range(20,117)
