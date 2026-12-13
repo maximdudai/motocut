@@ -153,7 +153,13 @@ def motion_enabled():
     return bool(animations.value)
 
 def sheet(owner,title,width=550,height=490):
-    d=QDialog(owner)
+    class Sheet(QDialog):
+        installing=False
+        def reject(self):
+            if not self.installing:super().reject()
+        def accept(self):
+            if not self.installing:super().accept()
+    d=Sheet(owner)
     d.setWindowFlags(Qt.Dialog|Qt.FramelessWindowHint)
     d.setAttribute(Qt.WA_TranslucentBackground)
     d.setWindowTitle(title)

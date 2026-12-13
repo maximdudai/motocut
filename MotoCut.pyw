@@ -9,8 +9,8 @@ try:
     main()
 except Exception as exc:
     logging.exception('Falha no arranque')
-    from tkinter import messagebox
+    import ctypes
     log_name='dev.log' if DEV else 'motocut.log'
-    if isinstance(exc, ImportError):
-        messagebox.showerror('MotoCUT', 'Não foi possível carregar a interface. Executa Instalar interface.cmd e volta a abrir a app.')
-    else:messagebox.showerror('MotoCut', 'Não foi possível abrir a aplicação. Consulta %LOCALAPPDATA%\\MotoCut\\'+log_name+'.')
+    ctypes.windll.user32.MessageBoxW(None,
+        'Não foi possível abrir a MotoCUT. Volta a executar o instalador ou consulta %LOCALAPPDATA%\\MotoCut\\'+log_name,
+        'MotoCUT',16)

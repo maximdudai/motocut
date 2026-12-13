@@ -98,6 +98,26 @@ class HybridTests(unittest.TestCase):
             self.assertEqual(image.pixelColor(0,0).getRgb(),(80,80,80,255))
         finally:gpu.close()
 
+    def test_component_install_enables_analysis(self):
+        import components
+        from PySide6.QtCore import QTimer
+        w=self.w
+        w.opts['traffic']=False
+        def choose():
+            dialog=self.app.activeModalWidget()
+            next(b for b in dialog.findChildren(ui.QPushButton) if b.text()=='Instalar').click()
+        def finish():
+            dialog=self.app.activeModalWidget()
+            if dialog.installing:
+                QTimer.singleShot(20,finish)
+            else:dialog.accept()
+        QTimer.singleShot(20,choose)
+        QTimer.singleShot(100,finish)
+        with patch.object(components,'installed',return_value=False),patch.object(components,'install',return_value=True) as install:
+            w.component_panel()
+            self.assertEqual(install.call_args.args[0],'traffic')
+        self.assertTrue(w.opts['traffic'])
+
     def test_inline_camera(self):
         w=self.w
         w.show_page(1)

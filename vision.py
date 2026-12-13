@@ -4,7 +4,8 @@ from pathlib import Path
 from peaks import MARKS,HINTS
 from traffic import road_filter
 
-HOME=Path(__file__).resolve().parents[1]/'OllamaLocal'
+ROOT=Path(__file__).resolve().parent
+HOME=(ROOT if (ROOT/'runtime/python312._pth').exists() else ROOT.parent)/'OllamaLocal'
 MODEL='qwen3-vl:4b'
 PORT=11439
 LOCK=threading.Lock()
@@ -29,7 +30,7 @@ def request(route,payload=None,timeout=3):
         return json.loads(r.read())
     finally:con.close()
 
-def ready():
+def server():
     try:models=request('tags',timeout=.5)['models']
     except OSError:
         exe=HOME/'ollama.exe'
@@ -42,7 +43,10 @@ def ready():
             try:models=request('tags',timeout=.5)['models'];break
             except OSError:continue
         else:raise ValueError('Ollama local não respondeu. Verifica a instalação.')
-    for model in models:
+    return models
+
+def ready():
+    for model in server():
         if model['name']==MODEL:return model['digest'][:14]
     raise ValueError(f'Falta o modelo local {MODEL}. Consulta LEIA-ME.txt.')
 

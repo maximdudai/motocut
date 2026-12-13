@@ -5,15 +5,21 @@ import sys
 import math
 
 def detector():
-    sys.path.insert(0,str(Path(__file__).resolve().parent/'extras'))
+    root=Path(__file__).resolve().parent
+    packaged=(root/'runtime/python312._pth').is_file()
+    directory=root/'extras/no-ipp' if packaged else root/'extras'
+    sys.path.insert(0,str(directory))
     try:
         import numpy as np
         import cv2
     except ImportError as e:
-        raise ValueError('Para analisar trânsito executa Instalar transito.cmd na pasta da app ou desativa Trânsito.') from e
+        raise ValueError('Para analisar trânsito abre Componentes e instala Trânsito ou desativa Trânsito.') from e
+    if packaged and (Path(cv2.__file__).resolve()!=directory/'cv2.pyd' or
+                     cv2.__version__!='4.11.0' or 'Intel IPP:' in cv2.getBuildInformation()):
+        raise ValueError('OpenCV incorreto. Volta a instalar Trânsito em Componentes.')
     cv2.setNumThreads(3)
     if not Path(__file__).with_name('traffic.onnx').is_file():
-        raise ValueError('Executa Instalar transito.cmd para obter o modelo NanoDet.')
+        raise ValueError('Instala Trânsito em Componentes para obter o modelo NanoDet.')
     net=cv2.dnn.readNetFromONNX((Path(__file__).with_name('traffic.onnx')).read_bytes())
     def detect(data):
         frame=np.frombuffer(data,dtype=np.uint8).reshape(416,416,3)

@@ -38,3 +38,18 @@
 !/Instalar interface.cmd
 !/test_hybrid.py
 !/preview_gpu.py
+!/components.py
+!/test_components.py
+!/installer/
+!/installer/MotoCUT.iss
+!/installer/python312._pth
+!/installer/build.ps1
+!/installer/smoke.py
+!/.github/
+!/.github/workflows/
+!/.github/workflows/installer.yml
+!/SIGNING.md
+!/benchmarks/
+!/benchmarks/compare_nanodet.py
+!/benchmarks/build-no-ipp.ps1
+!/installer/package_cv.py

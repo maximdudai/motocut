@@ -1,6 +1,8 @@
-MotoCUT 0.22 | Interface Híbrida | Windows
-A interface utiliza PySide6 e NumPy em .runtime/qt. Na primeira instalação,
-executa Instalar interface.cmd.
+MotoCUT 0.23 | Interface Híbrida | Windows
+Se usaste o instalador, abre a MotoCUT no menu Iniciar. A interface e o FFmpeg
+já estão instalados. Abre Componentes para instalar Trânsito e Ollama ou
+escolhe Continuar para editar sem análises opcionais.
+Se usas o código fonte, executa Instalar interface.cmd na primeira instalação.
 O FFmpeg tenta usar NVDEC na leitura dos INSV para a centragem e a montagem, com alternativa por CPU. A codificação continua a usar NVENC quando disponível.
 
 A prévia HD usa a GPU via OpenCL quando compatível. Sem suporte, a projeção passa automaticamente para o CPU.
@@ -12,8 +14,8 @@ O leitor integrado permite navegar na linha temporal, marcar momentos e rever MP
 Ctrl+O abre uma gravação. Ctrl+B mostra a biblioteca. Ctrl+M abre as marcas.
 As miniaturas são amostras da gravação e não representam os cortes finais.
 
-Consulta README.md para instalar Python 3.12 x64, FFmpeg e os módulos opcionais.
-Com a app fechada, executa Abrir MotoCut.ps1 para criar o atalho MotoCut.lnk.
+Apenas para o código fonte, consulta README.md para instalar Python 3.12 x64, FFmpeg e os módulos opcionais.
+Se usas o código fonte, fecha a app e executa Abrir MotoCut.ps1 para criar o atalho MotoCut.lnk.
 Volta a executar o script depois de atualizar a app ou o Python.
 O modo normal usa dev.txt com o valor 0. O valor 1 ativa os diagnósticos.
 
@@ -48,8 +50,7 @@ varrimento automático esteja desligado. Remover elimina apenas a marca.
 Uma marca manual mantém a prioridade escolhida mesmo se não for detetada.
 As marcas duram durante a sessão desta gravação e ficam no projeto exportado.
 
-Instala o Ollama portátil e o modelo qwen3-vl:4b na pasta OllamaLocal ao lado
-da pasta da aplicação. Segue os passos da secção de Ollama no README.md.
+Instala o Ollama e o modelo qwen3-vl:4b em Componentes.
 A aplicação inicia o serviço em 127.0.0.1:11439 quando necessário, com o
 modelo local e a nuvem desativada. O serviço pode continuar ativo depois
 de fechar a app. O pedido indica dois minutos de retenção do modelo.

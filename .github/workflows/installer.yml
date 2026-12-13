@@ -1,0 +1,67 @@
+name: Windows installer
+on:
+  workflow_dispatch:
+    inputs:
+      draft:
+        description: Create a draft GitHub Release from main after testing
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 60
+    outputs:
+      version: ${{ steps.package.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run isolated tests
+        shell: pwsh
+        run: |
+          python -m pip install --only-binary=:all: PySide6==6.8.3 numpy==2.2.6 cmake==3.31.6 ninja==1.11.1.4
+          if ($LASTEXITCODE) { throw 'Dependency installation failed' }
+          $env:QT_QPA_PLATFORM = 'offscreen'
+          $env:LOCALAPPDATA = Join-Path $env:RUNNER_TEMP 'test-data'
+          python -B -m unittest test_editorial test_hybrid test_components
+      - name: Build, install, verify and uninstall
+        id: package
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          & "$vs\Common7\Tools\Launch-VsDevShell.ps1" -Arch amd64 -HostArch amd64 -SkipAutomaticLocation
+          $env:PATH = (python -c "import sysconfig;print(sysconfig.get_path('scripts'))") + ";" + $env:PATH
+          ./installer/build.ps1 -TestInstall
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MotoCUT-Setup
+          path: |
+            .build/dist/MotoCUT-Setup.exe
+            .build/dist/MotoCUT-Setup.exe.sha256
+            .build/dist/MotoCUT-OpenCV.zip
+          include-hidden-files: true
+          if-no-files-found: error
+  draft:
+    needs: build
+    if: inputs.draft && github.ref == 'refs/heads/main'
+    runs-on: windows-2025
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: MotoCUT-Setup
+          path: dist
+      - name: Create draft without replacing an existing release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          gh release create "v$env:VERSION-rc.1" dist/MotoCUT-OpenCV.zip dist/MotoCUT-Setup.exe dist/MotoCUT-Setup.exe.sha256 --repo "$env:GITHUB_REPOSITORY" --target "$env:GITHUB_SHA" --draft --prerelease --title "MotoCUT v$env:VERSION" --notes "Unsigned installer. [Code signing policy](https://github.com/$env:GITHUB_REPOSITORY/blob/$env:GITHUB_SHA/SIGNING.md)" --generate-notes

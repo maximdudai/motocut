@@ -6,10 +6,79 @@ from PySide6.QtWidgets import QSlider,QTextBrowser
 from hybrid_widgets import (Qt, QLabel, QPixmap, QTimer, MUTED, MINT, sheet, add, label,
     row, scroll, button, box, number, clear, stamp, submit)
 from hybrid_player import camera
-import engine,guide,vision
+import engine,guide,vision,components
 from peaks import MARKS,HINTS,DEFAULTS,GROUPS,LEVELS
 
 class Panels:
+    def component_panel(self):
+        if self.busy:
+            self.notice('Aguarda o fim da exportação para instalar componentes.')
+            return
+        from threading import Event
+        from PySide6.QtWidgets import QProgressBar
+        d,body,foot=sheet(self,'Componentes',610,510)
+        add(body,label('O editor já está pronto. Escolhe as análises opcionais que queres usar. A instalação precisa de internet. Os vídeos ficam neste computador.',13,MUTED,wrap=True))
+        actions={}
+        cancel=Event()
+        progress=QProgressBar()
+        progress.setFixedHeight(8)
+        progress.setTextVisible(False)
+        progress.setStyleSheet('QProgressBar{background:#37464b;border-radius:4px} QProgressBar::chunk{background:#76efc4;border-radius:4px}')
+        progress.hide()
+        status=label('',13,MUTED,wrap=True)
+        def update(data):
+            message,done,total=data
+            progress.setRange(0,100 if total else 0)
+            if total:
+                progress.setValue(round(done*100/total))
+                message+=f' · {done/1e6:.0f} de {total/1e6:.0f} MB'
+            status.setText('A cancelar…' if cancel.is_set() else message)
+        def reset():
+            for key,b in actions.items():
+                ready=components.installed(key)
+                b.setText('Instalado' if ready else 'Instalar')
+                b.setEnabled(not ready)
+            progress.hide()
+            stop.hide()
+            close.show()
+            d.installing=False
+        def start(key):
+            cancel.clear()
+            for b in actions.values():b.setEnabled(False)
+            d.installing=True
+            close.hide()
+            stop.show()
+            progress.show()
+            update(('A preparar a transferência…',0,0))
+            def finish(ok,error=''):
+                reset()
+                if error:
+                    actions[key].setText('Repetir')
+                    actions[key].setEnabled(True)
+                status.setText(error or ('Instalação concluída.' if ok else 'Instalação cancelada.'))
+                if ok:
+                    self.opts[key]=True
+                    self.sync_camera()
+                self.refresh_text()
+            submit(lambda report:components.install(key,report,cancel),finish,lambda error:finish(False,error),update)
+        for key,title,size,desc in [
+            ('traffic','Trânsito',components.TRAFFIC_SIZE,'NanoDet e OpenCV detetam veículos e aproximações na estrada.'),
+            ('ollama','Ollama · Qwen3-VL','≈ 5 GB','Procura indícios de acidentes, polícia e imprevistos. Reserva 10 GB livres para a instalação.')]:
+            b=button('Instalar',lambda k=key:start(k),kind='green')
+            actions[key]=b
+            card=box(pad=14,gap=8,style='card')
+            add(card,row(label(title,15,bold=True),label(size,12,MUTED),None,b),label(desc,13,MUTED,wrap=True))
+            add(body,card)
+        add(body,progress,status)
+        stop=button('Cancelar transferência',cancel.set)
+        close=button('Continuar',d.accept,kind='green')
+        add(foot,stop,close)
+        reset()
+        d.exec()
+        if components.PACKAGED:
+            self.prefs['components_seen']=True
+            self.save()
+
     def inspector(self):
         self.inspector_index=0
         self.controls={}
@@ -122,6 +191,9 @@ class Panels:
         self.edit_option('manual',tuple(values))
 
     def edit_option(self,key,value):
+        if key in ('ollama','traffic') and value and components.PACKAGED and not components.installed(key):
+            self.sync_camera()
+            return self.component_panel()
         if key=='view':self.view_mode=value
         else:self.opts[key]=value
         if key in ('profile','road'):self.checks.clear()

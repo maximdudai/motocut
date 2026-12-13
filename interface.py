@@ -6,8 +6,11 @@ from datetime import datetime
 from copy import deepcopy
 from functools import lru_cache
 
-VERSION='0.22'
+VERSION='0.23'
 ROOT=Path(__file__).resolve().parent
+PACKAGED=(ROOT/'runtime/python312._pth').exists()
+if PACKAGED:
+    os.environ['PATH']=str(ROOT/'tools/ffmpeg-9.1-essentials_build/bin')+os.pathsep+os.environ.get('PATH','')
 sys.path.insert(0,str(ROOT/'.runtime'/'qt'))
 from PySide6.QtWidgets import QApplication,QProgressBar,QFileDialog,QMessageBox,QSizePolicy,QAbstractSpinBox
 from PySide6.QtGui import QFontDatabase,QShortcut,QIcon,QImage,QDesktopServices,QKeySequence
@@ -67,6 +70,9 @@ class Window(QWidget,Panels):
         self.opts=dict(zoom=int(z[:-1]) if z in [f'{x}%' for x in range(0,31,5)] else 10,
             ollama=True,traffic=True,center_mode='Automática',manual=(0,0),profile='Guiador',
             down=20,mix=True,rotation='Corte',road='Auto',pref='Equilibrado')
+        if PACKAGED:
+            from components import installed
+            for key in ('traffic','ollama'):self.opts[key]=installed(key)
         self.marks={};self.checks={}
         self.busy=False;self.info=None;self.review=None
         self.serial=0;self.preview_id=0;self.timeline_id=0;self.lib_id=0
@@ -97,7 +103,8 @@ class Window(QWidget,Panels):
         brand.setStyleSheet('font-size:23px;font-weight:800;font-style:italic;letter-spacing:-1px')
         self.open_file=button('Escolher gravação',self.browse,'folder',tip='Abrir um INSV ou MP4 360° · Ctrl+O')
         self.drawer=button('Biblioteca',self.toggle_library,'stack',tip='Mostrar ou ocultar exportações · Ctrl+B')
-        header=row(logo,brand,label('v'+VERSION,11,MUTED),self.drawer,None,self.open_file,
+        header=row(logo,brand,label('v'+VERSION,11,MUTED),self.drawer,None,
+            button('Componentes',self.component_panel,'sliders',tip='Instalar Trânsito e Ollama'),self.open_file,
             button('',self.help_panel,'help',tip='Ajuda · F1'))
         self.library=box(pad=12,style='card')
         self.library.setFixedWidth(258)
@@ -643,4 +650,6 @@ def main():
     w=Window()
     w.showMaximized()
     platform_ui.taskbar_identity(w,f'MotoCUT - v{VERSION}')
+    if PACKAGED and not w.prefs.get('components_seen'):
+        QTimer.singleShot(200,w.component_panel)
     app.exec()
